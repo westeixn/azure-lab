@@ -4,7 +4,7 @@ resource "azurerm_virtual_network" "vnet_lab" {
   location            = var.location
   resource_group_name = var.resource_group_name
   address_space       = var.vnet_cidr
-  tags                = var.tags
+  tags                = var.common_tags
 }
 
 ### Subnet (VLAN)
@@ -20,31 +20,21 @@ resource "azurerm_network_security_group" "nsg_lab" {
   name                = "nsg-servidores"
   location            = var.location
   resource_group_name = var.resource_group_name
-  tags                = var.tags
-
-  security_rule {
-    name                       = "Allow-SSH"
-    priority                   = 100
-    direction                  = "Inbound"
-    access                     = "Allow"
-    protocol                   = "Tcp"
-    source_port_range          = "*"
-    destination_port_range     = "22"
-    source_address_prefix      = var.allowed_ssh_ip
-    destination_address_prefix = "*"
-  }
-
-  security_rule {
-    name                       = "Allow-HTTP"
-    priority                   = 110
-    direction                  = "Inbound"
-    access                     = "Allow"
-    protocol                   = "Tcp"
-    source_port_range          = "*"
-    destination_port_range     = "80"
-    source_address_prefix      = "*"
-    destination_address_prefix = "*"
-  }
+  tags                = var.common_tags
+}
+resource "azurerm_network_security_rule" "nsg_rule" {
+  for_each                    = var.nsg_rules
+  name                        = each.value.name
+  priority                    = each.value.priority
+  direction                   = each.value.direction
+  access                      = each.value.access
+  protocol                    = each.value.protocol
+  source_port_range           = each.value.source_port_range
+  destination_port_range      = each.value.destination_port_range
+  source_address_prefix       = each.value.source_address_prefix
+  destination_address_prefix  = each.value.destination_address_prefix
+  resource_group_name         = var.resource_group_name
+  network_security_group_name = azurerm_network_security_group.nsg_lab.name
 }
 
 ### Associacao NSG -> Subnet

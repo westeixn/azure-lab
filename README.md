@@ -29,13 +29,14 @@ To keep testing fast and cost-effective, the following intentional trade-offs we
 Instead of a monolithic configuration, the networking layer is isolated into a dedicated, reusable Terraform module. This decouples the shared network foundation from specific compute workloads, adhering to the **DRY (Don't Repeat Yourself)** principle:
 * **Virtual Network (VNet):** Isolated private address space (`vnet-corporativa`).
 * **Subnet:** Segmented workload tier (`subnet-servidores`).
-* **Network Security Group (NSG):** Subnet-level traffic filtering (`nsg-servidores`) enforced via explicit subnet association.
+* **Dynamic Network Security Group (NSG):** Subnet-level traffic filtering (`nsg-servidores`) enforced via explicit subnet association, with independent `azurerm_network_security_rule` resources provisioned dynamically using `for_each` over a `map(object(...))` input contract.
 
 ### 2. Perimeter Security Hardening
 Applying zero-trust network perimeter practices to cloud resources:
+* **Declarative Rule Table (`for_each`):** Firewall rules are centralized in `locals.tf` (`nsg_rules`) and injected as structured objects into the network module, enabling scalable rule management without duplicating resource blocks.
 * **Restricted SSH Access (TCP/22):** Inbound SSH is strictly locked down to a single authorized public IP (`var.allowed_ssh_ip` in CIDR `/32` notation), eliminating exposure to `0.0.0.0/0`.
 * **Controlled Web Ingress (TCP/80):** Inbound HTTP traffic is explicitly permitted to serve the web application.
-* **No Hardcoded Secrets or IPs:** Environment-specific parameters (such as authorized IPs and credentials) omit default values in `variables.tf` and are excluded from version control via `.gitignore` (`*.tfvars`).
+* **No Hardcoded Secrets or IPs:** Sensitive parameters (`allowed_ssh_ip` and `ssh_public_key`) are marked `sensitive = true`, omit unsafe defaults in `variables.tf`, and are excluded from version control via `.gitignore` (`*.tfvars`).
 
 ### 3. Zero-Touch Bootstrapping (`cloud-init`)
 To eliminate manual post-deployment configuration, the Ubuntu Linux Virtual Machine (`vm-ubuntu-lab`) leverages Azure's `custom_data` attribute to execute a `cloud-init` script on first boot:
@@ -65,13 +66,13 @@ azure-lab/
 │       └── terraform-ci.yml   # Automated fmt and validate CI pipeline
 ├── modules/
 │   └── network/
-│       ├── main.tf            # VNet, Subnet, NSG rules, and Subnet-NSG association
-│       ├── variables.tf       # Input contract (CIDRs, allowed_ssh_ip, tags map)
+│       ├── main.tf            # VNet, Subnet, NSG, dynamic rules (for_each), and association
+│       ├── variables.tf       # Input contract (CIDRs, common_tags map, nsg_rules map(object))
 │       └── outputs.tf         # Exports vnet_id and subnet_id to root resources
 ├── .gitignore                 # Excludes .terraform/, state files, and *.tfvars
-├── locals.tf                  # Centralized governance tags (Single Source of Truth)
+├── locals.tf                  # Centralized governance tags and NSG rules map
 ├── main.tf                    # Resource Group, network module call, Public IP, NIC, and VM
-├── variables.tf               # Root input variables (location, CIDRs, SSH key path, VM specs)
+├── variables.tf               # Root input variables (location, CIDRs, SSH key, VM specs)
 ├── outputs.tf                 # Exposes VNet ID, Subnet ID, Private IP, and Public IP
 └── README.md                  # Project documentation
 ```
@@ -136,18 +137,20 @@ terraform destroy
 | `location` | Azure region for resource deployment | `string` | No |
 | `vnet_cidr` | Address space for the Virtual Network | `list(string)` | No |
 | `subnet_cidr` | Address prefix for the servers subnet | `list(string)` | No |
-| `allowed_ssh_ip` | Authorized public IPv4 CIDR (`/32`) for SSH ingress | `string` | No |
+| `allowed_ssh_ip` | Authorized public IPv4 CIDR (`/32`) for SSH ingress | `string` | Yes |
 | `vm_size` | Azure Virtual Machine SKU | `string` | No |
 | `username_vm` | Administrator username for the Linux VM | `string` | No |
-| `ssh_public_key_path` | Local path to the RSA SSH public key | `string` | No |
+| `ssh_public_key` | Local path to the RSA SSH public key | `string` | Yes |
 
-### Outputs
-| Name | Description |
-| :--- | :--- |
-| `vnet_id` | Resource ID of the provisioned Virtual Network |
-| `subnet_id` | Resource ID of the provisioned Subnet |
-| `ip_privado_da_nic` | Private IP address assigned to the VM network interface |
-| `ip_publico_da_nic` | Public IP address assigned to access the web server |
+### Network Module Inputs (`modules/network`)
+| Name | Description | Type | Required |
+| :--- | :--- | :--- | :---: |
+| `location` | Azure region inherited from the Resource Group | `string` | Yes |
+| `resource_group_name` | Target Resource Group name | `string` | Yes |
+| `vnet_cidr` | Address space for the Virtual Network | `list(string)` | Yes |
+| `subnet_cidr` | Address prefix for the servers subnet | `list(string)` | Yes |
+| `common_tags` | Centralized governance tags map | `map(string)` | Yes |
+| `nsg_rules` | Map of NSG rule objects iterated via `for_each` | `map(object)` | Yes |
 
 ---
 
