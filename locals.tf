@@ -6,7 +6,7 @@ locals {
   }
   nsg_rules = {
     allow_ssh = {
-      name                       = each.key
+      name                       = "Allow-SSH"
       priority                   = 100
       direction                  = "Inbound"
       access                     = "Allow"
@@ -17,7 +17,7 @@ locals {
       destination_address_prefix = "*"
     }
     allow_http = {
-      name                       = each.key
+      name                       = "Allow-HTTP"
       priority                   = 110
       direction                  = "Inbound"
       access                     = "Allow"
