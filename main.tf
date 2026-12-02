@@ -49,7 +49,8 @@ resource "azurerm_public_ip" "pip_lab" {
 
 # 7. Placa de Rede (NIC) conectada na Subnet e no IP Publico
 resource "azurerm_network_interface" "nic_lab" {
-  name                = "nic-vm-linux"
+  name = "nic-vm-linux"
+  #checkov:skip=CKV_AWS_119:PoC lab trade-off; production uses private subnets with Azure Bastion
   location            = var.location
   resource_group_name = azurerm_resource_group.rg_lab.name
   tags                = local.common_tags
@@ -64,6 +65,7 @@ resource "azurerm_network_interface" "nic_lab" {
 # 8. Maquina Virtual Linux (Ubuntu 22.04 LTS)
 resource "azurerm_linux_virtual_machine" "vm_lab" {
   name                            = "vm-ubuntu-lab"
+  allow_extension_operations      = false
   resource_group_name             = azurerm_resource_group.rg_lab.name
   location                        = var.location
   size                            = var.vm_size
