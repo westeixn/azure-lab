@@ -18,3 +18,10 @@ jobs:
 
       - name: Running Terraform Validate
         run: terraform validate
+
+      - name: Running Checkov
+        uses: bridgecrewio/checkov-action@v12
+        id: checkov
+        with:
+          directory: .
+          framework: terraform
