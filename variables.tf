@@ -27,6 +27,10 @@ variable "allowed_ssh_ip" {
   description = "My public IP address (ex: 200.x.x.x/32)"
   sensitive   = true
   type        = string
+  validation {
+    condition     = can(cidrhost(var.allowed_ssh_ip, 0)) && endswith(var.allowed_ssh_ip, "/32") && strcontains(var.allowed_ssh_ip, ".") && var.allowed_ssh_ip != "0.0.0.0/32"
+    error_message = "Invalid IP address format. Please provide a valid public IP address in the specific CIDR notation: x.x.x.x/32. 0.0.0.0/32 is not allowed."
+  }
 }
 variable "ssh_public_key" {
   description = "Public SSH key for VM access"
