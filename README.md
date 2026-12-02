@@ -17,9 +17,10 @@ This repository is a **sandbox and Proof of Concept (PoC)** designed to demonstr
 
 To keep testing fast and cost-effective, the following intentional trade-offs were made compared to a production environment:
 
-- **Network Exposure:** The virtual machine uses a direct Public IP for immediate validation. In production, compute instances would reside in private subnets accessed exclusively via **Azure Bastion** or a corporate VPN.
+* **Network Exposure:** The virtual machine uses a direct Public IP for immediate validation (explicitly suppressed in Checkov via `#checkov:skip=CKV_AZURE_119`). In production, compute instances would reside in private subnets accessed exclusively via **Azure Bastion** or a corporate VPN.
 - **Authentication:** Password authentication is disabled in favor of RSA SSH keys for lab convenience. Production baselines enforce centralized key management via **Azure Key Vault**.
 - **Traffic Encryption:** Port `80` (HTTP) is open to validate the `cloud-init` Nginx deployment. Production workloads would enforce **HTTPS/TLS** behind an Azure Application Gateway or Load Balancer with WAF policies.
+
 
 ---
 
@@ -37,6 +38,8 @@ Applying zero-trust network perimeter practices to cloud resources:
 * **Restricted SSH Access (TCP/22):** Inbound SSH is strictly locked down to a single authorized public IP (`var.allowed_ssh_ip` in CIDR `/32` notation), eliminating exposure to `0.0.0.0/0`.
 * **Controlled Web Ingress (TCP/80):** Inbound HTTP traffic is explicitly permitted to serve the web application.
 * **No Hardcoded Secrets or IPs:** Sensitive parameters (`allowed_ssh_ip` and `ssh_public_key`) are marked `sensitive = true`, omit unsafe defaults in `variables.tf`, and are excluded from version control via `.gitignore` (`*.tfvars`).
+* **Strict Input Validation (`validation` block):** Root variable `allowed_ssh_ip` enforces valid IPv4 `/32` CIDR syntax at plan time (`can()`, `cidrhost()`, `endswith()`, `strcontains()`), explicitly rejecting `0.0.0.0/0`, `0.0.0.0/32`, and IPv6 blocks.
+* **VM Extension Hardening:** `allow_extension_operations` is explicitly set to `false` on `vm-ubuntu-lab` (`CKV_AZURE_50`) since bootstrapping is handled solely via `cloud-init`.
 
 ### 3. Zero-Touch Bootstrapping (`cloud-init`)
 To eliminate manual post-deployment configuration, the Ubuntu Linux Virtual Machine (`vm-ubuntu-lab`) leverages Azure's `custom_data` attribute to execute a `cloud-init` script on first boot:
@@ -52,8 +55,10 @@ Terraform state is stored remotely using the `azurerm` backend (`Azure Blob Stor
 ### 5. FinOps & Resource Tagging Governance
 All compatible top-level resources across the root configuration and network module receive standardized metadata (`project`, `environment`, `managed_by`) centralized via Terraform `locals` and passed as a `map(string)`—enforcing cost traceability and the DRY principle.
 
-### 6. Continuous Integration (GitHub Actions)
-An automated CI workflow (`.github/workflows/terraform-ci.yml`) runs on every `push` and `pull_request`, enforcing code formatting (`terraform fmt -check -recursive`) and static configuration validation (`terraform validate` with `-backend=false`).
+### 6. Continuous Integration & Policy-as-Code (GitHub Actions)
+An automated CI workflow (`.github/workflows/terraform-ci.yml`) runs on every `push` and `pull_request`, enforcing:
+* **Code Quality:** Formatting (`terraform fmt -check -recursive`) and static syntax validation (`terraform validate` with `-backend=false`).
+* **Security Scanning (Checkov):** Automated IaC policy checks against Azure security baselines (`CKV_AZURE_*`), blocking misconfigurations before deployment while explicitly documenting accepted PoC suppressions (`#checkov:skip=CKV_AZURE_119`).
 
 ---
 
@@ -63,7 +68,7 @@ An automated CI workflow (`.github/workflows/terraform-ci.yml`) runs on every `p
 azure-lab/
 ├── .github/
 │   └── workflows/
-│       └── terraform-ci.yml   # Automated fmt and validate CI pipeline
+│       └── terraform-ci.yml   # Automated fmt, validate, and Checkov security scan
 ├── modules/
 │   └── network/
 │       ├── main.tf            # VNet, Subnet, NSG, dynamic rules (for_each), and association
